@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TagScan">
+<meta name="theme-color" content="#111214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>TagScan</title>
+<style>
+:root{--bg:#111214;--panel:#1c1e22;--line:#2c2f35;--ink:#f2f2ee;--dim:#9a9ca3;--tag:#ffe11a;--ok:#2fd46b;--warn:#ff9f1a;--bad:#ff4d4d}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overscroll-behavior:none}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:10px;padding:0 14px;background:var(--panel);font-weight:600}
+button:focus-visible,input:focus-visible{outline:2px solid var(--tag);outline-offset:2px}
+button.pri{background:var(--tag);color:#111}
+button.ghost{background:none;border:1px solid var(--line)}
+button:disabled{opacity:.4}
+input[type=text]{min-height:44px;border:1px solid var(--line);border-radius:10px;background:#0b0c0e;padding:0 12px;font-size:16px;width:100%}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px}
+header h1{font-size:20px;margin:0;flex:1;letter-spacing:-.01em}
+header h1 b{background:var(--tag);color:#111;padding:0 6px;border-radius:4px;margin-right:4px}
+#count{font-variant-numeric:tabular-nums;color:var(--dim);font-size:14px}
+#view{position:relative;margin:0 14px;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:42vh;width:calc(100% - 28px)}
+#view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#band{position:absolute;left:6%;right:6%;top:35%;height:30%;border:2px solid rgba(255,225,26,.85);border-radius:8px;box-shadow:0 0 0 999px rgba(0,0,0,.35);transition:border-color .15s,background .15s}
+#band::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:rgba(255,60,60,.8)}
+#band.hit{border-color:var(--ok);background:rgba(47,212,107,.25)}
+#band.dup{border-color:var(--warn);background:rgba(255,159,26,.25)}
+#idle{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--dim);font-size:15px}
+#idle button{margin-top:12px}
+#camctl{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+#camctl button{background:rgba(0,0,0,.55);min-height:40px;font-size:14px}
+#camctl button.on{background:var(--tag);color:#111}
+#last{margin:10px 14px 0;padding:10px 14px;border-radius:12px;background:var(--panel);display:flex;align-items:center;gap:12px;min-height:66px}
+#last .code{font:700 26px/1.1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.02em;overflow-wrap:anywhere;flex:1}
+#last .meta{font-size:13px;color:var(--dim);text-align:right;white-space:nowrap}
+#last.dup{outline:2px solid var(--warn)}
+#dupbar{display:none;margin:8px 14px 0;padding:8px 12px;border-radius:10px;background:#3a2a10;color:#ffd9a0;font-size:14px;align-items:center;gap:10px}
+#dupbar.show{display:flex}
+#dupbar span{flex:1}
+#dupbar button{min-height:38px;background:var(--warn);color:#111}
+.row{display:flex;gap:8px;margin:10px 14px 0}
+.row>*{flex:1}
+.row>button{flex:0 0 auto}
+#tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 14px 0}
+#tools button{font-size:14px;padding:0 6px}
+ol{list-style:none;margin:12px 0 0;padding:0 14px calc(24px + env(safe-area-inset-bottom))}
+li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+li .n{color:var(--dim);font-size:13px;width:2.6em;text-align:right;font-variant-numeric:tabular-nums}
+li .c{flex:1;font:600 17px ui-monospace,"SF Mono",Menlo,monospace;overflow-wrap:anywhere}
+li .c small{display:block;font:13px -apple-system,system-ui,sans-serif;color:var(--dim)}
+li button{min-height:40px;width:40px;padding:0;background:none;color:var(--dim);font-size:20px}
+#empty{color:var(--dim);text-align:center;padding:24px 14px;font-size:15px}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,140%);background:#2b2e34;padding:10px 12px 10px 16px;border-radius:12px;display:flex;gap:10px;align-items:center;transition:transform .2s;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:92vw;font-size:15px}
+#toast.show{transform:translate(-50%,0)}
+#toast button{min-height:36px;background:var(--tag);color:#111}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(92vw,420px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 8px;font-size:18px}
+dialog p{margin:0 0 14px;color:var(--dim);font-size:15px}
+dialog label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+dialog input[type=checkbox]{width:22px;height:22px;accent-color:var(--tag)}
+dialog .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+@media(prefers-reduced-motion:reduce){#toast,#band{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>TAG</b>Scan</h1>
+  <span id="count">0 scans</span>
+  <button class="ghost" id="setBtn" aria-label="Settings">⚙︎</button>
+</header>
+
+<div id="view">
+  <video id="vid" playsinline muted autoplay></video>
+  <div id="band" hidden></div>
+  <div id="idle"><div><div id="idleMsg">Lay the red line across the shelf-tag barcode.<br>Scans save automatically, one after another.</div><button class="pri" id="startBtn">Start scanning</button></div></div>
+  <div id="camctl" hidden><button id="torchBtn" hidden>Light</button><button id="stopBtn">Pause</button></div>
+</div>
+
+<div id="last"><div class="code" id="lastCode">—</div><div class="meta" id="lastMeta">No scans yet</div></div>
+<div id="dupbar"><span id="dupMsg"></span><button id="dupAdd">Add again</button></div>
+
+<div class="row"><input type="text" id="label" placeholder="Label for next scans (e.g. Aisle 7)" autocomplete="off"></div>
+<form class="row" id="manual"><input type="text" id="manualIn" placeholder="Type a code by hand" inputmode="numeric" autocomplete="off"><button type="submit">Add</button></form>
+
+<div id="tools">
+  <button class="pri" id="shareBtn">Export</button>
+  <button id="copyBtn">Copy</button>
+  <button id="undoBtn">Undo</button>
+  <button id="clearBtn">Clear</button>
+</div>
+
+<ol id="list"></ol>
+<div id="empty">Nothing scanned yet.</div>
+
+<div id="toast"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
+
+<dialog id="confirmDlg">
+  <h2>Clear all scans?</h2>
+  <p id="confirmMsg">Export first if you need them. This can't be undone.</p>
+  <div class="btns"><button class="ghost" value="no" id="cNo">Cancel</button><button class="pri" style="background:var(--bad);color:#fff" id="cYes">Clear</button></div>
+</dialog>
+
+<dialog id="setDlg">
+  <h2>Settings</h2>
+  <label><input type="checkbox" id="sDup"> Allow duplicate codes without asking</label>
+  <label><input type="checkbox" id="sBeep"> Beep on scan</label>
+  <label><input type="checkbox" id="sXl"> Excel-safe codes in CSV (keeps leading zeros)</label>
+  <label><input type="checkbox" id="sOther"> Also read UPC / EAN / Code 128 / QR (product barcodes; slower)</label>
+  <p style="margin-top:10px">Data lives on this phone only. Export before clearing Safari data.</p>
+  <div class="btns"><button class="pri" id="setClose">Done</button></div>
+</dialog>
+
+<script src="msi.js"></script>
+<script src="barcode-detector.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = 'tagscan.v1';
+const LINEAR = ['code_128','code_39','code_93','codabar','ean_13','ean_8','itf','upc_a','upc_e','databar','databar_expanded'];
+const NAMES = {code_128:'Code 128',code_39:'Code 39',code_93:'Code 93',codabar:'Codabar',ean_13:'EAN-13',ean_8:'EAN-8',itf:'ITF',upc_a:'UPC-A',upc_e:'UPC-E',databar:'DataBar',databar_expanded:'DataBar Exp',qr_code:'QR',data_matrix:'DataMatrix',msi:'MSI',manual:'Manual'};
+
+let state = {scans:[], label:'', opt:{dup:false, beep:true, xl:true, other:false}};
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.scans)) state = {...state, ...s, opt:{...state.opt, ...(s.opt||{})}}; } catch(e) {}
+let saveFailed = false;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); saveFailed = false; } catch(e) { if (!saveFailed) toast('Could not save on this phone. Export now.'); saveFailed = true; } };
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e) {}
+
+// ---------- UI ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pretty = c => /^\d{6}$/.test(c) ? c.slice(0,3) + '-' + c.slice(3) : c;   // matches the tag: 149-518
+const fmtT = ts => new Date(ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit', second:'2-digit'});
+function render() {
+  const n = state.scans.length;
+  $('count').textContent = n + (n === 1 ? ' scan' : ' scans');
+  $('empty').style.display = n ? 'none' : '';
+  $('list').innerHTML = state.scans.slice().reverse().map((s, i) => {
+    const idx = n - 1 - i;
+    return `<li><span class="n">${idx+1}</span><span class="c">${esc(pretty(s.code))}<small>${esc(NAMES[s.fmt]||s.fmt)} · ${esc(fmtT(s.ts))}${s.label ? ' · ' + esc(s.label) : ''}</small></span><button data-i="${idx}" aria-label="Delete">✕</button></li>`;
+  }).join('');
+  $('undoBtn').disabled = $('shareBtn').disabled = $('copyBtn').disabled = $('clearBtn').disabled = !n;
+}
+function showLast(code, meta, dup) {
+  $('lastCode').textContent = code; $('lastMeta').textContent = meta;
+  $('last').classList.toggle('dup', !!dup);
+}
+let toastTimer, toastAction = null;
+function toast(msg, actionLabel, fn) {
+  $('toastMsg').textContent = msg;
+  $('toastBtn').hidden = !actionLabel; $('toastBtn').textContent = actionLabel || '';
+  toastAction = fn || null;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4000);
+}
+$('toastBtn').onclick = () => { if (toastAction) toastAction(); toastAction = null; $('toast').classList.remove('show'); };
+
+// ---------- audio ----------
+let ac = null;
+function unlockAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch(e) {} }
+function beep(freq, ms) {
+  if (!state.opt.beep || !ac) return;
+  try { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = freq; o.type = 'square'; g.gain.value = .08; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + ms/1000); } catch(e) {}
+}
+function flash(cls) { const b = $('band'); b.classList.remove('hit','dup'); void b.offsetWidth; b.classList.add(cls); setTimeout(() => b.classList.remove(cls), 350); }
+
+// ---------- adding ----------
+let pendingDup = null;
+function addScan(code, fmt, force, raw) {
+  const prev = state.scans.findIndex(s => s.code === code);
+  if (prev >= 0 && !force && !state.opt.dup) {
+    pendingDup = {code, fmt, raw};
+    $('dupMsg').textContent = `${pretty(code)} is already #${prev+1}. Skipped.`;
+    $('dupbar').classList.add('show');
+    showLast(pretty(code), 'Duplicate – skipped', true);
+    beep(330, 180); flash('dup');
+    return false;
+  }
+  $('dupbar').classList.remove('show'); pendingDup = null;
+  const rec = {code, raw: raw || code, fmt, label: state.label.trim(), ts: Date.now()};
+  state.scans.push(rec); save(); render();
+  showLast(pretty(code), `#${state.scans.length} · ${NAMES[fmt]||fmt}`);
+  beep(1850, 70); flash('hit');
+  return true;
+}
+$('dupAdd').onclick = () => { if (pendingDup) addScan(pendingDup.code, pendingDup.fmt, true, pendingDup.raw); };
+
+$('manual').addEventListener('submit', e => {
+  e.preventDefault();
+  let v = $('manualIn').value.trim();
+  if (/^\d{3}[\s-]+\d{3}$/.test(v)) v = v.replace(/\D/g, '');   // 149-518 -> 149518
+  if (!v) return;
+  unlockAudio();
+  if (addScan(v, 'manual')) $('manualIn').value = '';
+});
+$('label').value = state.label;
+$('label').addEventListener('input', () => { state.label = $('label').value; save(); });
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const i = +b.dataset.i, [rec] = state.scans.splice(i, 1); save(); render();
+  toast(`Deleted ${rec.code}`, 'Undo', () => { state.scans.splice(i, 0, rec); save(); render(); });
+});
+$('undoBtn').onclick = () => {
+  const rec = state.scans.pop(); if (!rec) return; save(); render();
+  const last = state.scans[state.scans.length-1];
+  showLast(last ? last.code : '—', last ? `#${state.scans.length}` : 'No scans yet');
+  toast(`Removed ${rec.code}`, 'Redo', () => { state.scans.push(rec); save(); render(); });
+};
+$('clearBtn').onclick = () => { $('confirmMsg').textContent = `${state.scans.length} scans will be deleted. Export first if you need them.`; $('confirmDlg').showModal(); };
+$('cNo').onclick = () => $('confirmDlg').close();
+$('cYes').onclick = () => { state.scans = []; save(); render(); showLast('—','No scans yet'); $('confirmDlg').close(); };
+
+// ---------- export ----------
+const csvCell = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
+function toCSV() {
+  const rows = [['#','Code','Scanned','Format','Label','Date','Time']];
+  state.scans.forEach((s, i) => {
+    const d = new Date(s.ts);
+    const xl = v => state.opt.xl && /^\d+$/.test(v) ? `="${v}"` : v;
+    rows.push([String(i+1), xl(s.code), xl(s.raw || s.code), NAMES[s.fmt]||s.fmt, s.label||'', d.toLocaleDateString('en-US'), d.toLocaleTimeString('en-US')]);
+  });
+  return rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+function fileName() {
+  const d = new Date(), p = n => String(n).padStart(2,'0');
+  return `scans_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.csv`;
+}
+$('shareBtn').onclick = async () => {
+  const name = fileName(), blob = new Blob([toCSV()], {type:'text/csv'});
+  const file = new File([blob], name, {type:'text/csv'});
+  if (navigator.canShare && navigator.canShare({files:[file]})) {
+    try { await navigator.share({files:[file], title:name}); return; }
+    catch(e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('CSV downloaded');
+};
+$('copyBtn').onclick = async () => {
+  const text = state.scans.map(s => s.code).join('\n');
+  try { await navigator.clipboard.writeText(text); toast(`Copied ${state.scans.length} codes`); }
+  catch(e) { toast('Copy blocked by the browser'); }
+};
+
+// ---------- settings ----------
+const OPTS = {sDup:'dup', sBeep:'beep', sXl:'xl', sOther:'other'};
+$('setBtn').onclick = () => { for (const id in OPTS) $(id).checked = !!state.opt[OPTS[id]]; $('setDlg').showModal(); };
+$('setClose').onclick = () => {
+  for (const id in OPTS) state.opt[OPTS[id]] = $(id).checked;
+  save();
+  $('setDlg').close();
+};
+
+// ---------- camera + scan loop ----------
+const API = window.BarcodeDetectionAPI;
+if (API && API.setZXingModuleOverrides) API.setZXingModuleOverrides({ locateFile: (p, pre) => p.endsWith('.wasm') ? new URL('zxing_reader.wasm', location.href).href : pre + p });
+let detector = null;
+function getDetector() {
+  if (!detector) detector = new API.BarcodeDetector({formats: LINEAR.concat(['qr_code','data_matrix'])});
+  return detector;
+}
+const vid = $('vid'), cvs = document.createElement('canvas'), ctx = cvs.getContext('2d', {willReadFrequently:true});
+let stream = null, running = false, busy = false, wake = null, timer = null;
+let cand = null, candN = 0, lastAccepted = null, lastSeenAt = 0;
+
+async function start() {
+  unlockAudio();
+  if (!window.MSI) { $('idleMsg').textContent = 'Scanner failed to load. Reload the page.'; return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('idleMsg').textContent = 'Camera needs HTTPS. Open this from your hosted link, not a file.'; return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}});
+  } catch(e) {
+    $('idleMsg').textContent = e.name === 'NotAllowedError' ? 'Camera blocked. Settings › Safari › Camera › Allow, then try again.' : 'Camera error: ' + e.message;
+    return;
+  }
+  vid.srcObject = stream; try { await vid.play(); } catch(e) {}
+  const track = stream.getVideoTracks()[0];
+  try { const c = track.getCapabilities ? track.getCapabilities() : {}; $('torchBtn').hidden = !c.torch;
+        if (c.focusMode && c.focusMode.includes('continuous')) track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{}); } catch(e) {}
+  $('idle').hidden = true; $('band').hidden = false; $('camctl').hidden = false;
+  try { wake = await navigator.wakeLock.request('screen'); } catch(e) {}
+  running = true; cand = null; candN = 0; loop();
+}
+function stop(msg) {
+  running = false; clearTimeout(timer);
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null;
+  try { wake && wake.release(); } catch(e) {} wake = null;
+  $('torchBtn').classList.remove('on');
+  $('idle').hidden = false; $('band').hidden = true; $('camctl').hidden = true;
+  $('idleMsg').innerHTML = msg || 'Paused.'; $('startBtn').textContent = 'Resume scanning';
+}
+async function loop() {
+  if (!running) return;
+  if (!busy && vid.readyState >= 2 && vid.videoWidth) {
+    busy = true;
+    try {
+      // Map the on-screen yellow box back to camera pixels (video is object-fit:cover), padded a little.
+      const W = vid.videoWidth, H = vid.videoHeight, v = $('view').getBoundingClientRect(), r = $('band').getBoundingClientRect();
+      const s = Math.max(v.width / W, v.height / H), ox = (v.width - W * s) / 2, oy = (v.height - H * s) / 2;
+      const padX = r.width * .06, padY = r.height * .25;
+      let sx = Math.max(0, (r.left - v.left - padX - ox) / s), sy = Math.max(0, (r.top - v.top - padY - oy) / s);
+      let sw = Math.min(W - sx, (r.width + 2 * padX) / s), sh = Math.min(H - sy, (r.height + 2 * padY) / s);
+      sx = Math.round(sx); sy = Math.round(sy); sw = Math.round(sw); sh = Math.round(sh);
+      if (cvs.width !== sw || cvs.height !== sh) { cvs.width = sw; cvs.height = sh; }
+      ctx.drawImage(vid, sx, sy, sw, sh, 0, 0, sw, sh);
+      const m = MSI.decodeImage(ctx.getImageData(0, 0, sw, sh));
+      if (m) { handle([{rawValue: m.item, raw: m.raw, format: 'msi'}]); }
+      else if (state.opt.other && API) {
+        const found = await getDetector().detect(cvs);
+        // If two codes are in the box, take the one nearest the red line.
+        found.sort((a, b) => Math.abs(a.boundingBox.y + a.boundingBox.height/2 - sh/2) - Math.abs(b.boundingBox.y + b.boundingBox.height/2 - sh/2));
+        handle(found);
+      } else handle([]);
+    } catch(e) { console.warn(e); }
+    busy = false;
+  }
+  timer = setTimeout(loop, 90);
+}
+function handle(found) {
+  const now = Date.now();
+  if (!found.length) { if (now - lastSeenAt > 1200) lastAccepted = null; return; }
+  const b = found[0], v = (b.rawValue || '').trim();
+  if (!v) return;
+  if (v === lastAccepted) { lastSeenAt = now; return; }      // still pointed at the tag we just saved
+  if (v === cand) candN++; else { cand = v; candN = 1; }
+  if (candN < 2) return;                                     // two matching reads in a row = confirmed
+  lastAccepted = v; lastSeenAt = now; cand = null; candN = 0;
+  addScan(v, b.format, false, b.raw);
+}
+$('startBtn').onclick = start;
+$('stopBtn').onclick = () => stop();
+$('torchBtn').onclick = async () => {
+  const t = stream && stream.getVideoTracks()[0]; if (!t) return;
+  const on = !$('torchBtn').classList.contains('on');
+  try { await t.applyConstraints({advanced:[{torch:on}]}); $('torchBtn').classList.toggle('on', on); } catch(e) { toast('Light not available'); }
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) stop('Paused while the app was in the background.'); });
+
+// ---------- boot ----------
+render();
+const last = state.scans[state.scans.length-1];
+if (last) showLast(pretty(last.code), `#${state.scans.length} · ${NAMES[last.fmt]||last.fmt}`);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
