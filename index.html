@@ -40,7 +40,16 @@ header h1 b{background:var(--tag);color:#111;padding:0 6px;border-radius:4px;mar
 #camctl{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
 #camctl button{background:rgba(0,0,0,.55);min-height:40px;font-size:14px}
 #camctl button.on{background:var(--tag);color:#111}
-#last{margin:10px 14px 0;padding:10px 14px;border-radius:12px;background:var(--panel);display:flex;align-items:center;gap:12px;min-height:66px}
+#last{margin:10px 14px 0;padding:10px 14px;border-radius:12px;background:var(--panel);min-height:66px}
+#last .top{display:flex;align-items:center;gap:12px}
+#last .desc{font-weight:600;font-size:17px;margin-top:4px;overflow-wrap:anywhere}
+#last .sub{font-size:14px;color:var(--dim);margin-top:2px}
+#last .desc.miss{color:var(--warn)}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--tag);color:#111;margin-left:6px;vertical-align:1px}
+#itemsBar{display:flex;align-items:center;gap:10px;margin:10px 14px 0;font-size:14px;color:var(--dim)}
+#itemsBar span{flex:1}
+#itemsBar label{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;background:var(--panel);color:var(--ink);font-weight:600;cursor:pointer}
+li .c small.miss{color:var(--warn)}
 #last .code{font:700 26px/1.1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.02em;overflow-wrap:anywhere;flex:1}
 #last .meta{font-size:13px;color:var(--dim);text-align:right;white-space:nowrap}
 #last.dup{outline:2px solid var(--warn)}
@@ -87,7 +96,7 @@ dialog .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
   <div id="camctl" hidden><button id="torchBtn" hidden>Light</button><button id="stopBtn">Pause</button></div>
 </div>
 
-<div id="last"><div class="code" id="lastCode">—</div><div class="meta" id="lastMeta">No scans yet</div></div>
+<div id="last"><div class="top"><div class="code" id="lastCode">—</div><div class="meta" id="lastMeta">No scans yet</div></div><div class="desc" id="lastDesc" hidden></div><div class="sub" id="lastSub" hidden></div></div>
 <div id="dupbar"><span id="dupMsg"></span><button id="dupAdd">Add again</button></div>
 
 <div class="row"><input type="text" id="label" placeholder="Label for next scans (e.g. Aisle 7)" autocomplete="off"></div>
@@ -99,6 +108,8 @@ dialog .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
   <button id="undoBtn">Undo</button>
   <button id="clearBtn">Clear</button>
 </div>
+
+<div id="itemsBar"><span id="itemsMsg">Loading item list…</span><label>Import list<input type="file" id="itemsFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label></div>
 
 <ol id="list"></ol>
 <div id="empty">Nothing scanned yet.</div>
@@ -118,10 +129,12 @@ dialog .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
   <label><input type="checkbox" id="sXl"> Excel-safe codes in CSV (keeps leading zeros)</label>
   <label><input type="checkbox" id="sOther"> Also read UPC / EAN / Code 128 / QR (product barcodes; slower)</label>
   <p style="margin-top:10px">Data lives on this phone only. Export before clearing Safari data.</p>
+  <button class="ghost" id="itemsClear" style="width:100%">Remove item list</button>
   <div class="btns"><button class="pri" id="setClose">Done</button></div>
 </dialog>
 
 <script src="msi.js"></script>
+<script src="items.js"></script>
 <script src="barcode-detector.js"></script>
 <script>
 {
@@ -146,13 +159,28 @@ function render() {
   $('empty').style.display = n ? 'none' : '';
   $('list').innerHTML = state.scans.slice().reverse().map((s, i) => {
     const idx = n - 1 - i;
-    return `<li><span class="n">${idx+1}</span><span class="c">${esc(pretty(s.code))}<small>${esc(NAMES[s.fmt]||s.fmt)} · ${esc(fmtT(s.ts))}${s.label ? ' · ' + esc(s.label) : ''}</small></span><button data-i="${idx}" aria-label="Delete">✕</button></li>`;
+    return `<li><span class="n">${idx+1}</span><span class="c">${esc(pretty(s.code))}${s.it !== undefined ? `<small${s.it === null ? ' class="miss"' : ''}>${esc(itemLine(s.it))}</small>` : ''}<small>${esc(NAMES[s.fmt]||s.fmt)} · ${esc(fmtT(s.ts))}${s.label ? ' · ' + esc(s.label) : ''}</small></span><button data-i="${idx}" aria-label="Delete">✕</button></li>`;
   }).join('');
   $('undoBtn').disabled = $('shareBtn').disabled = $('copyBtn').disabled = $('clearBtn').disabled = !n;
 }
-function showLast(code, meta, dup) {
+const packSize = it => [it.pack, it.size].filter(Boolean).join(' / ');
+function itemLine(it) {   // small text under a code
+  if (it === null) return 'Not in item list';
+  if (!it) return '';
+  return [it.desc, packSize(it)].filter(Boolean).join(' · ');
+}
+function showLast(code, meta, dup, it) {
   $('lastCode').textContent = code; $('lastMeta').textContent = meta;
   $('last').classList.toggle('dup', !!dup);
+  const d = $('lastDesc'), sub = $('lastSub');
+  d.hidden = sub.hidden = it === undefined; d.classList.toggle('miss', it === null);
+  if (it === null) { d.textContent = 'Not in item list'; sub.textContent = 'Saved anyway – check the tag.'; }
+  else if (it) {
+    d.textContent = it.desc || '(no description)';
+    if (it.n > 1) d.insertAdjacentHTML('beforeend', `<span class="pill">${it.n} packs</span>`);
+    if (it.distro === 'Y') d.insertAdjacentHTML('beforeend', '<span class="pill">Distro only</span>');
+    sub.textContent = [packSize(it), it.wh && 'WH ' + it.wh, it.lead && 'Lead ' + it.lead].filter(Boolean).join(' · ');
+  }
 }
 let toastTimer, toastAction = null;
 function toast(msg, actionLabel, fn) {
@@ -181,15 +209,17 @@ function addScan(code, fmt, force, raw) {
     pendingDup = {code, fmt, raw};
     $('dupMsg').textContent = `${pretty(code)} is already #${prev+1}. Skipped.`;
     $('dupbar').classList.add('show');
-    showLast(pretty(code), 'Duplicate – skipped', true);
+    showLast(pretty(code), 'Duplicate – skipped', true, state.scans[prev].it);
     beep(330, 180); flash('dup');
     return false;
   }
   $('dupbar').classList.remove('show'); pendingDup = null;
   const rec = {code, raw: raw || code, fmt, label: state.label.trim(), ts: Date.now()};
+  const it = Items.lookup(code); if (it !== undefined) rec.it = it;
   state.scans.push(rec); save(); render();
-  showLast(pretty(code), `#${state.scans.length} · ${NAMES[fmt]||fmt}`);
-  beep(1850, 70); flash('hit');
+  showLast(pretty(code), `#${state.scans.length} · ${NAMES[fmt]||fmt}`, false, it);
+  if (it === null) { beep(880, 90); setTimeout(() => beep(880, 90), 140); flash('dup'); }
+  else { beep(1850, 70); flash('hit'); }
   return true;
 }
 $('dupAdd').onclick = () => { if (pendingDup) addScan(pendingDup.code, pendingDup.fmt, true, pendingDup.raw); };
@@ -213,7 +243,7 @@ $('list').addEventListener('click', e => {
 $('undoBtn').onclick = () => {
   const rec = state.scans.pop(); if (!rec) return; save(); render();
   const last = state.scans[state.scans.length-1];
-  showLast(last ? last.code : '—', last ? `#${state.scans.length}` : 'No scans yet');
+  showLast(last ? pretty(last.code) : '—', last ? `#${state.scans.length}` : 'No scans yet', false, last ? last.it : undefined);
   toast(`Removed ${rec.code}`, 'Redo', () => { state.scans.push(rec); save(); render(); });
 };
 $('clearBtn').onclick = () => { $('confirmMsg').textContent = `${state.scans.length} scans will be deleted. Export first if you need them.`; $('confirmDlg').showModal(); };
@@ -223,11 +253,12 @@ $('cYes').onclick = () => { state.scans = []; save(); render(); showLast('—','
 // ---------- export ----------
 const csvCell = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
 function toCSV() {
-  const rows = [['#','Code','Scanned','Format','Label','Date','Time']];
+  const rows = [['#','Code','Scanned','Description','Pack','Size','WH Org','Lead Time','Distro Only','Buyer','Customer Code','C&S Code','In List','Format','Label','Date','Time']];
   state.scans.forEach((s, i) => {
     const d = new Date(s.ts);
     const xl = v => state.opt.xl && /^\d+$/.test(v) ? `="${v}"` : v;
-    rows.push([String(i+1), xl(s.code), xl(s.raw || s.code), NAMES[s.fmt]||s.fmt, s.label||'', d.toLocaleDateString('en-US'), d.toLocaleTimeString('en-US')]);
+    const it = s.it || {}, inList = s.it === undefined ? '' : s.it ? 'Y' : 'N';
+    rows.push([String(i+1), xl(s.code), xl(s.raw || s.code), it.desc||'', it.pack||'', it.size||'', it.wh||'', it.lead||'', it.distro||'', it.buyer||'', xl(it.cust||''), xl(it.cs||''), inList, NAMES[s.fmt]||s.fmt, s.label||'', d.toLocaleDateString('en-US'), d.toLocaleTimeString('en-US')]);
   });
   return rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
@@ -346,10 +377,31 @@ $('torchBtn').onclick = async () => {
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) stop('Paused while the app was in the background.'); });
 
+// ---------- item list ----------
+function itemsStatus() {
+  const m = Items.meta;
+  $('itemsMsg').textContent = m ? `${m.count.toLocaleString()} items · ${m.file.replace(/^[0-9a-f]{8}-/, '')} · ${new Date(m.at).toLocaleDateString()}` : 'No item list loaded';
+  $('itemsClear').hidden = !m;
+}
+function relookup() {   // refresh item data on scans already taken
+  for (const s of state.scans) { const it = Items.lookup(s.code); if (it === undefined) delete s.it; else s.it = it; }
+  save(); render();
+  const l = state.scans[state.scans.length-1];
+  if (l) showLast(pretty(l.code), `#${state.scans.length} · ${NAMES[l.fmt]||l.fmt}`, false, l.it);
+}
+$('itemsFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('itemsMsg').textContent = `Reading ${f.name}…`;
+  try { const m = await Items.importFile(f); itemsStatus(); relookup(); toast(`${m.count.toLocaleString()} items loaded from "${m.sheet}"`); }
+  catch(err) { itemsStatus(); toast('Import failed: ' + (err.message || err)); }
+});
+$('itemsClear').onclick = async () => { await Items.clear(); itemsStatus(); $('setDlg').close(); toast('Item list removed. Past scans keep their details.'); };
+
 // ---------- boot ----------
 render();
 const last = state.scans[state.scans.length-1];
-if (last) showLast(pretty(last.code), `#${state.scans.length} · ${NAMES[last.fmt]||last.fmt}`);
+if (last) showLast(pretty(last.code), `#${state.scans.length} · ${NAMES[last.fmt]||last.fmt}`, false, last.it);
+Items.load().then(itemsStatus);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
